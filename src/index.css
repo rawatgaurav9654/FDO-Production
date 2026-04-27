@@ -1,0 +1,93 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 240 20% 4%;
+    --foreground: 0 0% 95%;
+
+    --card: 240 15% 7%;
+    --card-foreground: 0 0% 95%;
+
+    --popover: 240 15% 7%;
+    --popover-foreground: 0 0% 95%;
+
+    --primary: 263 70% 58%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 263 70% 58%;
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 240 10% 14%;
+    --muted-foreground: 240 5% 55%;
+
+    --accent: 263 70% 58%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 10% 14%;
+    --input: 240 10% 14%;
+    --ring: 263 70% 58%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 240 15% 5%;
+    --sidebar-foreground: 0 0% 85%;
+    --sidebar-primary: 263 70% 58%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 10% 12%;
+    --sidebar-accent-foreground: 0 0% 85%;
+    --sidebar-border: 240 10% 14%;
+    --sidebar-ring: 263 70% 58%;
+
+    --surface: 240 12% 9%;
+    --surface-hover: 240 10% 13%;
+    --glow-primary: 263 70% 58%;
+    --glow-purple: 263 70% 58%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Space Grotesk', sans-serif;
+  }
+}
+
+@layer utilities {
+  .glass {
+    @apply bg-card/80 backdrop-blur-xl border border-border/50;
+  }
+
+  .glow-purple {
+    box-shadow: 0 0 20px hsl(263 70% 58% / 0.2), 0 0 60px hsl(263 70% 58% / 0.05);
+  }
+
+  .glow-orange {
+    box-shadow: 0 0 20px hsl(263 70% 58% / 0.2), 0 0 60px hsl(263 70% 58% / 0.05);
+  }
+
+  .text-gradient-orange {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-purple-400;
+  }
+
+  .text-gradient-purple {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-secondary to-purple-400;
+  }
+
+  .text-gradient-mix {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary via-secondary to-purple-400;
+  }
+}

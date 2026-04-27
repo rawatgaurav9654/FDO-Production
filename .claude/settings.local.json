@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:artist-nexus-net.lovable.app)",
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(npm run *)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8080,8081 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue; \"Killed PID $_\" })",
+      "Bash(supabase --version)",
+      "Bash(supabase status *)",
+      "PowerShell(Get-Command supabase)",
+      "PowerShell(npx --version)",
+      "PowerShell($ErrorActionPreference = \"SilentlyContinue\")"
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+project_id = "xfdpwwxboewttkzadadr"
+
+# Stripe webhooks come from Stripe (no JWT); signature is verified in-code via STRIPE_WEBHOOK_SECRET
+[functions.stripe-webhook]
+verify_jwt = false
