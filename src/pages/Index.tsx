@@ -186,7 +186,7 @@ const Index = () => (
                   </li>
                 ))}
               </ul>
-              <Link to="/signup">
+              <Link to={tier.highlight ? "/membership" : "/signup"}>
                 <Button className={`w-full mt-8 ${tier.highlight ? "bg-gradient-to-r from-primary to-secondary hover:opacity-90" : ""}`} variant={tier.highlight ? "default" : "outline"}>
                   {tier.cta}
                 </Button>

@@ -25,15 +25,27 @@ interface AuthContextType {
   profile: Profile | null;
   producerApp: { id: string; status: ProducerAppStatus } | null;
   membership: MembershipStatus;
-  isAdmin: boolean;
+  isAdmin: boolean;          // OR of remote (Supabase) and local admin — for route gating
+  isRemoteAdmin: boolean;    // true only if Supabase user_roles has 'admin' for this user
+  isLocalAdmin: boolean;     // true only if /admin/login env-session is active
   isApprovedProducer: boolean;
   loading: boolean;
-  signUp: (email: string, password: string, displayName: string, role: Role) => Promise<{ error: string | null; chosenRole: Role; userId: string | null }>;
+  signUp: (email: string, password: string, displayName: string, role: Role) => Promise<{
+    error: string | null;
+    alreadyExists: boolean;
+    needsConfirmation: boolean;
+    chosenRole: Role;
+    userId: string | null;
+  }>;
   isProducerPending: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  signInLocalAdmin: (email: string, password: string) => { error: string | null };
+  signOutLocalAdmin: () => void;
   refreshProfile: () => Promise<void>;
 }
+
+const LOCAL_ADMIN_KEY = "fdo_admin_local_session";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -56,6 +68,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [producerApp, setProducerApp] = useState<AuthContextType["producerApp"]>(null);
   const [membership, setMembership] = useState<MembershipStatus>(EMPTY_MEMBERSHIP);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isLocalAdmin, setIsLocalAdmin] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem(LOCAL_ADMIN_KEY) === "1";
+  });
   const [loading, setLoading] = useState(true);
 
   const loadUserState = useCallback(async (userId: string) => {
@@ -126,35 +142,75 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [user, loadUserState]);
 
   const signUp = async (email: string, password: string, displayName: string, role: Role) => {
-    const { error } = await supabase.auth.signUp({
-      email,
+    const trimmedEmail = email.trim();
+    const { data, error } = await supabase.auth.signUp({
+      email: trimmedEmail,
       password,
       options: {
         data: { display_name: displayName, intended_role: role },
         emailRedirectTo: window.location.origin,
       },
     });
-    if (error) return { error: error.message, chosenRole: role, userId: null };
 
-    const { data: { user: newUser } } = await supabase.auth.getUser();
-    if (newUser) {
-      // Buyers get role='buyer' immediately. Producers stay 'buyer' until admin approves
-      // their application; producer role is granted by on_producer_application_approved trigger.
-      const profileRole = role === "buyer" ? "buyer" : "buyer";
-      await supabase
-        .from("profiles")
-        .update({ role: profileRole, display_name: displayName })
-        .eq("user_id", newUser.id);
+    if (error) {
+      const msg = (error.message || "").toLowerCase();
+      const alreadyExists =
+        msg.includes("already registered") ||
+        msg.includes("already exists") ||
+        msg.includes("already been registered") ||
+        msg.includes("user already") ||
+        (error as { code?: string }).code === "user_already_exists";
+      return {
+        error: error.message,
+        alreadyExists,
+        needsConfirmation: false,
+        chosenRole: role,
+        userId: null,
+      };
+    }
 
-      if (role === "buyer" || role === "both") {
+    // Supabase quirk: if confirmations are on AND the email exists, signUp returns
+    // success with an "obfuscated" user (no identities) and no session.
+    const obfuscated =
+      !!data.user && Array.isArray((data.user as { identities?: unknown[] }).identities) &&
+      ((data.user as { identities?: unknown[] }).identities?.length ?? 0) === 0 &&
+      !data.session;
+
+    if (obfuscated) {
+      return {
+        error: "An account with this email already exists. Try logging in instead.",
+        alreadyExists: true,
+        needsConfirmation: false,
+        chosenRole: role,
+        userId: null,
+      };
+    }
+
+    const newUser = data.user;
+    const hasSession = !!data.session;
+
+    // Profile/role wiring requires the user to be authenticated (RLS).
+    // If session was auto-created (confirmations off), we can do it now.
+    // If not, the handle_new_user trigger should populate profile from user_metadata,
+    // and we'll finish setup on first login.
+    if (newUser && hasSession) {
+      try {
         await supabase
-          .from("user_roles")
-          .upsert({ user_id: newUser.id, role: "buyer" as const }, { onConflict: "user_id,role" });
+          .from("profiles")
+          .update({ role: "buyer", display_name: displayName })
+          .eq("user_id", newUser.id);
+
+        if (role === "buyer" || role === "both") {
+          await supabase
+            .from("user_roles")
+            .upsert({ user_id: newUser.id, role: "buyer" as const }, { onConflict: "user_id,role" });
+        }
+      } catch (e) {
+        console.warn("post-signup profile setup failed", e);
       }
 
-      // Bootstrap admin if this email matches the configured ADMIN_EMAIL secret
       const adminEmail = (import.meta.env.VITE_ADMIN_EMAIL as string | undefined)?.toLowerCase();
-      if (adminEmail && email.toLowerCase() === adminEmail) {
+      if (adminEmail && trimmedEmail.toLowerCase() === adminEmail) {
         try {
           await supabase.functions.invoke("bootstrap-admin");
         } catch (e) {
@@ -162,12 +218,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       }
     }
-    return { error: null, chosenRole: role, userId: newUser?.id ?? null };
+
+    return {
+      error: null,
+      alreadyExists: false,
+      needsConfirmation: !hasSession,
+      chosenRole: role,
+      userId: newUser?.id ?? null,
+    };
   };
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: error.message };
+
+    // Regular login means "I'm using this site as a normal user". Clear any lingering
+    // env-based admin session so it doesn't bleed into this user's experience.
+    window.localStorage.removeItem(LOCAL_ADMIN_KEY);
+    setIsLocalAdmin(false);
 
     // After login, check if we should bootstrap admin (e.g. admin email signed up before env was set).
     const adminEmail = (import.meta.env.VITE_ADMIN_EMAIL as string | undefined)?.toLowerCase();
@@ -187,10 +255,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setProducerApp(null);
     setMembership(EMPTY_MEMBERSHIP);
     setIsAdmin(false);
+    // Also clear local admin session so a single "Log out" exits both flows.
+    window.localStorage.removeItem(LOCAL_ADMIN_KEY);
+    setIsLocalAdmin(false);
+  };
+
+  const signInLocalAdmin = (email: string, password: string) => {
+    const expectedEmail = (import.meta.env.VITE_ADMIN_EMAIL as string | undefined)?.trim().toLowerCase();
+    const expectedPassword = import.meta.env.VITE_ADMIN_PASSWORD as string | undefined;
+    if (!expectedEmail || !expectedPassword) {
+      return { error: "Admin credentials not configured. Set VITE_ADMIN_EMAIL and VITE_ADMIN_PASSWORD in .env." };
+    }
+    if (email.trim().toLowerCase() !== expectedEmail || password !== expectedPassword) {
+      return { error: "Invalid admin credentials" };
+    }
+    window.localStorage.setItem(LOCAL_ADMIN_KEY, "1");
+    setIsLocalAdmin(true);
+    return { error: null };
+  };
+
+  const signOutLocalAdmin = () => {
+    window.localStorage.removeItem(LOCAL_ADMIN_KEY);
+    setIsLocalAdmin(false);
   };
 
   const isApprovedProducer = !!profile?.is_producer_approved;
-  const isProducerPending = !!producerApp && producerApp.status === "pending" && !isApprovedProducer && !isAdmin;
+  const effectiveAdmin = isAdmin || isLocalAdmin;
+  const isProducerPending = !!producerApp && producerApp.status === "pending" && !isApprovedProducer && !effectiveAdmin;
 
   return (
     <AuthContext.Provider
@@ -200,13 +291,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         profile,
         producerApp,
         membership,
-        isAdmin,
+        isAdmin: effectiveAdmin,
+        isRemoteAdmin: isAdmin,
+        isLocalAdmin,
         isApprovedProducer,
         isProducerPending,
         loading,
         signUp,
         signIn,
         signOut,
+        signInLocalAdmin,
+        signOutLocalAdmin,
         refreshProfile,
       }}
     >

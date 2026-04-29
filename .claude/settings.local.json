@@ -11,7 +11,10 @@
       "Bash(supabase status *)",
       "PowerShell(Get-Command supabase)",
       "PowerShell(npx --version)",
-      "PowerShell($ErrorActionPreference = \"SilentlyContinue\")"
+      "PowerShell($ErrorActionPreference = \"SilentlyContinue\")",
+      "Bash(mv src/Integrations src/integrations_tmp)",
+      "Bash(mv src/integrations_tmp src/integrations)",
+      "PowerShell(Rename-Item -Path \"src/Integrations\" -NewName \"integrations_tmp\"; Rename-Item -Path \"src/integrations_tmp\" -NewName \"integrations\"; Get-ChildItem src | Where-Object { $_.Name -match \"^integ\" } | Select-Object Name)"
     ]
   }
 }

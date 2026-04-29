@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Music, BarChart3, CreditCard, FileText, Heart, Download, ShoppingBag, Users, Shield, Settings, LogOut, ChevronLeft, ChevronRight, MessageSquare, Tag, Upload, Megaphone, Calendar, Flag, Headphones, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AIChatPanel from "@/components/AIChatPanel";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -52,10 +53,12 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const [aiOpen, setAiOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const items = NAV_ITEMS[role];
   const isProducer = location.pathname.startsWith("/dashboard/producer");
   const isArtist = location.pathname.startsWith("/dashboard/artist");
-  const showSwitcher = role !== "admin";
+  // Only admins get a switcher between the two dashboards. Regular users have one home.
+  const showSwitcher = isAdmin && role !== "admin";
 
   return (
     <div className="min-h-screen bg-background flex">

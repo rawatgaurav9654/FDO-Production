@@ -4,7 +4,6 @@ import { Mail, Lock, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import fdoLogo from "@/assets/fdo-logo.png";
 
@@ -12,45 +11,23 @@ const AdminLogin = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const { signIn, isAdmin, user, loading } = useAuth();
+  const { signInLocalAdmin, isAdmin, isLocalAdmin } = useAuth();
 
   useEffect(() => {
-    if (!loading && user && isAdmin) navigate("/admin", { replace: true });
-  }, [loading, user, isAdmin, navigate]);
+    if (isAdmin || isLocalAdmin) navigate("/admin", { replace: true });
+  }, [isAdmin, isLocalAdmin, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    const { error } = await signIn(email, password);
+    setBusy(true);
+    const { error } = signInLocalAdmin(email, password);
+    setBusy(false);
     if (error) {
-      setIsLoading(false);
       toast.error(error);
       return;
     }
-
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-    if (!authUser) {
-      setIsLoading(false);
-      toast.error("Could not load user");
-      return;
-    }
-
-    const { data: roles } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", authUser.id);
-    const hasAdmin = !!roles?.some((r: { role: string }) => r.role === "admin");
-
-    if (!hasAdmin) {
-      await supabase.auth.signOut();
-      setIsLoading(false);
-      toast.error("This account is not an admin.");
-      return;
-    }
-
-    setIsLoading(false);
     toast.success("Welcome, admin");
     navigate("/admin", { replace: true });
   };
@@ -67,7 +44,7 @@ const AdminLogin = () => {
             <h1 className="font-display text-2xl font-bold text-foreground">Admin login</h1>
           </div>
           <p className="text-muted-foreground text-center text-sm mb-8">
-            Restricted area. Admin credentials only.
+            Restricted area · staff only
           </p>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="relative">
@@ -79,17 +56,19 @@ const AdminLogin = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 className="pl-10 bg-muted border-border"
                 required
+                autoComplete="off"
               />
             </div>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 type={showPassword ? "text" : "password"}
-                placeholder="Password"
+                placeholder="Admin password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pl-10 pr-10 bg-muted border-border"
                 required
+                autoComplete="off"
               />
               <button
                 type="button"
@@ -102,15 +81,15 @@ const AdminLogin = () => {
             <Button
               type="submit"
               className="w-full bg-gradient-to-r from-primary to-secondary hover:opacity-90"
-              disabled={isLoading}
+              disabled={busy}
             >
-              {isLoading ? "Verifying…" : "Log in to admin"}
+              {busy ? "Verifying…" : "Log in as admin"}
             </Button>
           </form>
-          <p className="text-center text-sm text-muted-foreground mt-6">
+          <p className="text-center text-xs text-muted-foreground mt-6">
             Not an admin?{" "}
             <Link to="/login" className="text-primary hover:underline">
-              Regular login
+              User login
             </Link>
           </p>
         </div>

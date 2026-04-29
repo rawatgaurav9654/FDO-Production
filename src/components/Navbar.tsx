@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Menu, X, Search, ShoppingCart, LogOut, User, Music } from "lucide-react";
+import { Menu, X, Search, ShoppingCart, LogOut, User, Music, Shield, Hourglass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,7 +22,7 @@ const Navbar = ({ cartCount = 0 }: NavbarProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, signOut, isAdmin, isApprovedProducer, producerApp } = useAuth();
 
   const links = [
     { href: "/beats", label: "Browse Beats" },
@@ -37,8 +37,12 @@ const Navbar = ({ cartCount = 0 }: NavbarProps) => {
     navigate("/");
   };
 
-  const dashboardPath = profile?.role === "producer" || profile?.role === "both"
+  const dashboardPath = isAdmin
+    ? "/admin"
+    : isApprovedProducer
     ? "/dashboard/producer"
+    : producerApp
+    ? "/producer/pending"
     : "/dashboard/artist";
 
   return (
@@ -91,12 +95,26 @@ const Navbar = ({ cartCount = 0 }: NavbarProps) => {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 bg-card border-border">
-                <DropdownMenuItem onClick={() => navigate("/dashboard/producer")} className={`cursor-pointer ${location.pathname.startsWith("/dashboard/producer") ? "text-primary" : ""}`}>
-                  <Music className="w-4 h-4 mr-2" /> Producer Dashboard
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("/dashboard/artist")} className={`cursor-pointer ${location.pathname.startsWith("/dashboard/artist") ? "text-primary" : ""}`}>
-                  <User className="w-4 h-4 mr-2" /> Artist Dashboard
-                </DropdownMenuItem>
+                {isAdmin && (
+                  <DropdownMenuItem onClick={() => navigate("/admin")} className={`cursor-pointer ${location.pathname.startsWith("/admin") ? "text-primary" : ""}`}>
+                    <Shield className="w-4 h-4 mr-2" /> Admin Dashboard
+                  </DropdownMenuItem>
+                )}
+                {isApprovedProducer && (
+                  <DropdownMenuItem onClick={() => navigate("/dashboard/producer")} className={`cursor-pointer ${location.pathname.startsWith("/dashboard/producer") ? "text-primary" : ""}`}>
+                    <Music className="w-4 h-4 mr-2" /> Producer Dashboard
+                  </DropdownMenuItem>
+                )}
+                {!isApprovedProducer && producerApp && (
+                  <DropdownMenuItem onClick={() => navigate("/producer/pending")} className={`cursor-pointer ${location.pathname.startsWith("/producer/pending") ? "text-primary" : ""}`}>
+                    <Hourglass className="w-4 h-4 mr-2" /> Application status
+                  </DropdownMenuItem>
+                )}
+                {!isApprovedProducer && !producerApp && !isAdmin && (
+                  <DropdownMenuItem onClick={() => navigate("/dashboard/artist")} className={`cursor-pointer ${location.pathname.startsWith("/dashboard/artist") ? "text-primary" : ""}`}>
+                    <User className="w-4 h-4 mr-2" /> My Dashboard
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer text-destructive">
                   <LogOut className="w-4 h-4 mr-2" /> Sign out

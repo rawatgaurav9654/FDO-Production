@@ -90,9 +90,9 @@ const App = () => (
             <Route path="/dashboard/producer/upload" element={<ProtectedRoute require="approved-producer"><UploadBeat /></ProtectedRoute>} />
             <Route path="/dashboard/producer/messages" element={<ProtectedRoute require="approved-producer"><Messages role="producer" /></ProtectedRoute>} />
             <Route path="/dashboard/producer/*" element={<ProtectedRoute require="approved-producer"><ProducerDashboard /></ProtectedRoute>} />
-            <Route path="/dashboard/artist" element={<ProtectedRoute><ArtistDashboard /></ProtectedRoute>} />
-            <Route path="/dashboard/artist/messages" element={<ProtectedRoute><Messages role="buyer" /></ProtectedRoute>} />
-            <Route path="/dashboard/artist/*" element={<ProtectedRoute><ArtistDashboard /></ProtectedRoute>} />
+            <Route path="/dashboard/artist" element={<ProtectedRoute require="buyer"><ArtistDashboard /></ProtectedRoute>} />
+            <Route path="/dashboard/artist/messages" element={<ProtectedRoute require="buyer"><Messages role="buyer" /></ProtectedRoute>} />
+            <Route path="/dashboard/artist/*" element={<ProtectedRoute require="buyer"><ArtistDashboard /></ProtectedRoute>} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<ProtectedRoute require="admin"><AdminDashboard /></ProtectedRoute>} />
             <Route path="/admin/*" element={<ProtectedRoute require="admin"><AdminDashboard /></ProtectedRoute>} />

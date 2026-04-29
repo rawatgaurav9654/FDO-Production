@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, Music, Mic2, Users, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,17 @@ const Signup = () => {
     soundcloud: "",
   });
   const navigate = useNavigate();
-  const { signUp } = useAuth();
+  const { signUp, user, isRemoteAdmin, isApprovedProducer, producerApp, loading } = useAuth();
+
+  // If they're already logged in, send them to the right place instead of the signup form.
+  // Use isRemoteAdmin (real Supabase admin) so a stale env-admin session doesn't hijack the redirect.
+  useEffect(() => {
+    if (loading || !user) return;
+    if (isRemoteAdmin) navigate("/admin", { replace: true });
+    else if (isApprovedProducer) navigate("/dashboard/producer", { replace: true });
+    else if (producerApp) navigate("/producer/pending", { replace: true });
+    else navigate("/beats", { replace: true });
+  }, [loading, user, isRemoteAdmin, isApprovedProducer, producerApp, navigate]);
 
   const setPF = <K extends keyof typeof producerForm>(k: K, v: string) =>
     setProducerForm((f) => ({ ...f, [k]: v }));
@@ -56,15 +66,26 @@ const Signup = () => {
   const finalizeBuyer = async () => {
     if (!role) return;
     setIsLoading(true);
-    const { error } = await signUp(email, password, displayName, role);
+    const result = await signUp(email, password, displayName, role);
     setIsLoading(false);
-    if (error) {
-      toast.error(error);
+
+    if (result.alreadyExists) {
+      toast.info("That email is already registered. Log in instead.");
+      navigate("/login", { replace: true, state: { email } });
+      return;
+    }
+    if (result.error) {
+      toast.error(result.error);
       setStep("credentials");
       return;
     }
+    if (result.needsConfirmation) {
+      toast.success("Account created. Check your email to verify, then log in.");
+      navigate("/login", { replace: true, state: { email } });
+      return;
+    }
     toast.success("Account created! You can now browse free beats.");
-    navigate("/beats");
+    navigate("/beats", { replace: true });
   };
 
   const finalizeProducer = async () => {
@@ -76,16 +97,24 @@ const Signup = () => {
     setIsLoading(true);
 
     const effectiveDisplayName = displayName || producerForm.stage_name;
-    const { error: signUpError, userId } = await signUp(
-      email,
-      password,
-      effectiveDisplayName,
-      role,
-    );
-    if (signUpError || !userId) {
+    const result = await signUp(email, password, effectiveDisplayName, role);
+
+    if (result.alreadyExists) {
       setIsLoading(false);
-      toast.error(signUpError ?? "Could not create account");
+      toast.info("That email is already registered. Log in to submit your application.");
+      navigate("/login", { replace: true, state: { email, then: "/producer/apply" } });
+      return;
+    }
+    if (result.error || !result.userId) {
+      setIsLoading(false);
+      toast.error(result.error ?? "Could not create account");
       setStep("credentials");
+      return;
+    }
+    if (result.needsConfirmation) {
+      setIsLoading(false);
+      toast.success("Account created. Verify your email, then log in to submit your application.");
+      navigate("/login", { replace: true, state: { email, then: "/producer/apply" } });
       return;
     }
 
@@ -100,7 +129,7 @@ const Signup = () => {
     if (producerForm.soundcloud) socialLinks.soundcloud = producerForm.soundcloud;
 
     const { error: appError } = await supabase.from("producer_applications").insert({
-      user_id: userId,
+      user_id: result.userId,
       stage_name: producerForm.stage_name,
       full_name: producerForm.full_name,
       email,
@@ -119,11 +148,11 @@ const Signup = () => {
     setIsLoading(false);
     if (appError) {
       toast.error(`Account created, but application failed: ${appError.message}`);
-      navigate("/producer/apply");
+      navigate("/producer/apply", { replace: true });
       return;
     }
     toast.success("Account created and application submitted. Waiting for admin approval.");
-    navigate("/producer/pending");
+    navigate("/producer/pending", { replace: true });
   };
 
   const handleProfile = async (e: React.FormEvent) => {
